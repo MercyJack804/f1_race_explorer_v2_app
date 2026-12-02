@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'favorite_drivers.dart';
 import 'race_data.dart';
 import 'race_state.dart';
 import 'standings_screen.dart';
@@ -13,7 +14,10 @@ void main() {
   runApp(
     ChangeNotifierProvider(
       create: (_) => RaceState(Get.find<RaceRepository>())..load(2025),
-      child: const RaceExplorer(),
+      child: ChangeNotifierProvider(
+        create: (_) => FavoriteDrivers.local()..update(),
+        child: const RaceExplorer(),
+      ),
     ),
   );
 }
@@ -363,57 +367,93 @@ class ResultsList extends StatelessWidget {
   Widget build(BuildContext context) {
     final podium = results.where((entry) =>
       const {'1', '2', '3'}.contains(entry.positionText),
-    ).toList();
+    ).toList()..sort((a, b) => a.positionText.compareTo(b.positionText));
+    final leaders = biggestGainers(results);
+    final heading = Theme.of(context).textTheme.titleLarge;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (podium.isNotEmpty) ...[
-          Text('Podium', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 10),
-          Row(
+        Text('Race Insights', style: heading),
+        const SizedBox(height: 10),
+        Panel(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final entry in podium)
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: Panel(
-                      padding: 10,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(entry.finishLabel,
-                            style: const TextStyle(color: accent, fontSize: 20),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(entry.driver, maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                        ],
-                      ),
-                    ),
+              if (podium.isNotEmpty) ...[
+                const Text('Podium', style: TextStyle(color: accent)),
+                for (final entry in podium)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Row(children: [
+                      Text(entry.finishLabel, style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 20, color: accent,
+                      )),
+                      const SizedBox(width: 14),
+                      Expanded(child: Text('${entry.driver} · ${entry.team}')),
+                    ]),
                   ),
-                ),
+                const Divider(height: 28),
+              ],
+              const Text('Biggest position gain', style: TextStyle(color: accent)),
+              const SizedBox(height: 6),
+              if (leaders.isEmpty)
+                Text(results.any((r) => r.placesGained != null)
+                    ? 'No positive gains among ranked drivers.'
+                    : 'Position changes unavailable.'),
+              for (final entry in leaders)
+                Text('${entry.driver}  ↑ ${entry.placesGained}  ·  '
+                    '${entry.startLabel} → ${entry.finishLabel}'),
+              const SizedBox(height: 8),
+              const Text('Positions gained = starting grid minus classified finish.',
+                  style: TextStyle(color: muted)),
             ],
           ),
-          const SizedBox(height: 22),
-        ],
-        Text('Finishing order', style: Theme.of(context).textTheme.titleLarge),
+        ),
+        const SizedBox(height: 22),
+        Text('Finishing order', style: heading),
         const SizedBox(height: 8),
         for (final entry in results)
-          ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-            leading: SizedBox(width: 42, child: Text(
-              entry.positionText, textAlign: TextAlign.center,
-              style: const TextStyle(color: accent, fontWeight: FontWeight.bold),
-            )),
-            title: Text(entry.driver),
-            subtitle: Text('${entry.team} · ${entry.finishLabel}'),
-            trailing: Text('${entry.points} pts'),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Panel(
+              padding: 12,
+              child: Row(children: [
+                Expanded(child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${entry.finishLabel} · ${entry.driver}',
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                    Text('${entry.team} · ${entry.points} pts',
+                        style: const TextStyle(color: muted)),
+                    _PositionChange(entry),
+                  ],
+                )),
+                FavoriteStar(id: entry.driverId, name: entry.driver),
+              ]),
+            ),
           ),
       ],
     );
+  }
+}
+
+class _PositionChange extends StatelessWidget {
+  const _PositionChange(this.entry);
+  final RaceResult entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final gain = entry.placesGained;
+    if (gain == null) {
+      return Text(entry.grid == null ? entry.startLabel : 'Change unavailable',
+          style: const TextStyle(color: muted));
+    }
+    final label = gain > 0 ? '↑ $gain' : gain < 0 ? '↓ ${gain.abs()}' : '—';
+    final color = gain > 0 ? const Color(0xff74dfbd)
+        : gain < 0 ? const Color(0xffff9898) : muted;
+    return Text('Grid ${entry.startLabel} · $label',
+        semanticsLabel: 'Grid ${entry.grid}, position change $gain',
+        style: TextStyle(color: color));
   }
 }
 
@@ -449,7 +489,7 @@ class _DriverComparisonState extends State<DriverComparison> {
     );
   }
 
-  String gridLabel(RaceResult entry) => entry.grid?.toString() ?? '—';
+  String gridLabel(RaceResult entry) => entry.startLabel;
 
   String changeLabel(RaceResult entry) {
     final change = entry.placesGained;

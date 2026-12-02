@@ -44,6 +44,7 @@ class RaceResult {
     required this.driver,
     required this.team,
     required this.grid,
+    this.unlistedGrid = false,
     required this.position,
     required this.positionText,
     required this.points,
@@ -58,6 +59,7 @@ class RaceResult {
       driverId: driver['driverId'] as String,
       driver: "${driver['givenName']} ${driver['familyName']}",
       team: constructor['name'] as String,
+      unlistedGrid: rawGrid == 0,
       grid: rawGrid != null && rawGrid > 0 ? rawGrid : null,
       position: int.tryParse('${json['position']}'),
       positionText: json['positionText'] as String,
@@ -70,6 +72,11 @@ class RaceResult {
   final String driver;
   final String team;
   final int? grid;
+  final bool unlistedGrid;
+
+  String get startLabel => grid != null && grid! > 0
+      ? 'P$grid'
+      : unlistedGrid ? 'Pit lane / unlisted' : 'Unknown grid';
   final int? position;
   final String positionText;
   final String points;
@@ -82,11 +89,27 @@ class RaceResult {
   int? get placesGained {
     final start = grid;
     final finish = position;
-    if (start == null || finish == null || int.tryParse(positionText) == null) {
+    if (start == null || start <= 0 || finish == null || finish <= 0 ||
+        int.tryParse(positionText) != finish) {
       return null;
     }
     return start - finish;
   }
+}
+
+List<RaceResult> biggestGainers(List<RaceResult> results) {
+  final leaders = <RaceResult>[];
+  var best = 0;
+  for (final result in results) {
+    final gain = result.placesGained;
+    if (gain == null || gain <= 0 || gain < best) continue;
+    if (gain > best) {
+      best = gain;
+      leaders.clear();
+    }
+    leaders.add(result);
+  }
+  return leaders;
 }
 
 enum Championship {
@@ -99,12 +122,15 @@ enum Championship {
 }
 
 class Standing {
-  const Standing(this.position, this.name, this.points, this.wins);
+  const Standing(this.position, this.name, this.points, this.wins, {this.driverId});
+  final String? driverId;
 
   factory Standing.fromJson(Json json, Championship category) {
     final String name;
+    String? driverId;
     if (category == Championship.drivers) {
       final driver = json['Driver'] as Json;
+      driverId = driver['driverId'] as String?;
       name = "${driver['givenName']} ${driver['familyName']}";
     } else {
       name = (json['Constructor'] as Json)['name'] as String;
@@ -114,6 +140,7 @@ class Standing {
       name,
       num.parse('${json['points']}'),
       int.parse('${json['wins']}'),
+      driverId: driverId,
     );
   }
 
@@ -220,10 +247,10 @@ const sampleRace = Race(
 );
 
 const sampleResults = [
-  RaceResult(driverId: 'morgan', driver: 'Alex Morgan', team: 'Apex Racing',
+  RaceResult(driverId: 'demo:morgan', driver: 'Alex Morgan', team: 'Apex Racing',
       grid: 3, position: 1, positionText: '1', points: '25', status: 'Finished'),
-  RaceResult(driverId: 'chen', driver: 'Sam Chen', team: 'Vector GP',
+  RaceResult(driverId: 'demo:chen', driver: 'Sam Chen', team: 'Vector GP',
       grid: 1, position: 2, positionText: '2', points: '18', status: 'Finished'),
-  RaceResult(driverId: 'shah', driver: 'Jordan Shah', team: 'Summit Motorsport',
+  RaceResult(driverId: 'demo:shah', driver: 'Jordan Shah', team: 'Summit Motorsport',
       grid: 5, position: 3, positionText: '3', points: '15', status: 'Finished'),
 ];

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'favorite_drivers.dart';
 import 'race_data.dart';
 import 'theme.dart';
 
@@ -35,9 +36,9 @@ class _StandingsScreenState extends State<StandingsScreen> {
     }
     return Future.value(_category == Championship.drivers
         ? const [
-            Standing(1, 'Alex Morgan', 102, 3),
-            Standing(2, 'Sam Chen', 84, 2),
-            Standing(3, 'Jordan Shah', 68, 1),
+            Standing(1, 'Alex Morgan', 102, 3, driverId: 'demo:morgan'),
+            Standing(2, 'Sam Chen', 84, 2, driverId: 'demo:chen'),
+            Standing(3, 'Jordan Shah', 68, 1, driverId: 'demo:shah'),
           ]
         : const [
             Standing(1, 'Apex Racing', 168, 3),
@@ -117,13 +118,14 @@ class _StandingsScreenState extends State<StandingsScreen> {
                                 fontWeight: FontWeight.w600,
                               )),
                               const SizedBox(height: 4),
-                              Text('${row.wins} wins',
+                              Text('${row.wins} wins · ${row.points} pts',
                                 style: const TextStyle(color: muted)),
                             ],
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Text('${row.points} pts'),
+                        if (row.driverId?.isNotEmpty ?? false)
+                          FavoriteStar(id: row.driverId!, name: row.name),
                       ],
                     ),
                   ),
